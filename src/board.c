@@ -2,7 +2,6 @@
 #include "endgame.h"
 #include "movegen.h"
 #include "../include/zobrist.h"
-#include <assert.h>
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -138,97 +137,25 @@ bool repetition_history_push(RepetitionHistory *history, U64 key)
     return true;
 }
 
-static bool board_has_en_passant_capture(const Board *board)
+// Only used when loading a fen because fen can specify ep square even when no capture
+static bool board_has_valid_ep(const Board *board)
 {
-    if (board == NULL || board->ep_square < 0 || board->ep_square >= 64)
+    int ep = board->ep_square;
+    if (ep < 0 || ep >= 64)
     {
         return false;
     }
 
-    int ep_square = board->ep_square;
-    int file = file_of(ep_square);
-    int rank = rank_of(ep_square);
-
-    if (board->side == WHITE)
-    {
-        int captured_square = ep_square - 8;
-        if (file > 0 && rank > 0 &&
-            (board->pieces[WHITE_PAWN] & (1ULL << (ep_square - 9))) &&
-            (captured_square >= 0 && (board->pieces[BLACK_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-        if (file < 7 && rank > 0 &&
-            (board->pieces[WHITE_PAWN] & (1ULL << (ep_square - 7))) &&
-            (captured_square >= 0 && (board->pieces[BLACK_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-    }
-    else
-    {
-        int captured_square = ep_square + 8;
-        if (file > 0 && rank < 7 &&
-            (board->pieces[BLACK_PAWN] & (1ULL << (ep_square + 7))) &&
-            (captured_square < 64 && (board->pieces[WHITE_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-        if (file < 7 && rank < 7 &&
-            (board->pieces[BLACK_PAWN] & (1ULL << (ep_square + 9))) &&
-            (captured_square < 64 && (board->pieces[WHITE_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-static bool board_has_valid_en_passant_target(const Board *board, int ep_square, int side)
-{
-    if (board == NULL || ep_square < 0 || ep_square >= 64)
+    int captured_sq = board->side == WHITE ? ep - 8 : ep + 8;
+    if (captured_sq < 0 || captured_sq >= 64)
     {
         return false;
     }
 
-    int file = file_of(ep_square);
-    int rank = rank_of(ep_square);
-
-    if (side == WHITE)
-    {
-        int captured_square = ep_square - 8;
-        if (file > 0 && rank > 0 &&
-            (board->pieces[WHITE_PAWN] & (1ULL << (ep_square - 9))) &&
-            (captured_square >= 0 && (board->pieces[BLACK_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-        if (file < 7 && rank > 0 &&
-            (board->pieces[WHITE_PAWN] & (1ULL << (ep_square - 7))) &&
-            (captured_square >= 0 && (board->pieces[BLACK_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-    }
-    else
-    {
-        int captured_square = ep_square + 8;
-        if (file > 0 && rank < 7 &&
-            (board->pieces[BLACK_PAWN] & (1ULL << (ep_square + 7))) &&
-            (captured_square < 64 && (board->pieces[WHITE_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-        if (file < 7 && rank < 7 &&
-            (board->pieces[BLACK_PAWN] & (1ULL << (ep_square + 9))) &&
-            (captured_square < 64 && (board->pieces[WHITE_PAWN] & (1ULL << captured_square))))
-        {
-            return true;
-        }
-    }
-
-    return false;
+    U64 own_pawns = board->pieces[piece_for_side_at_type(board->side, 0)];
+    U64 enemy_pawns = board->pieces[piece_for_side_at_type(board->side ^ 1, 0)];
+    return (enemy_pawns & (1ULL << captured_sq)) &&
+           (bitboard_pawn_attacks(board->side ^ 1, ep) & own_pawns);
 }
 
 U64 board_position_key(const Board *board)
@@ -588,7 +515,7 @@ bool board_set_fen(Board *board, const char *fen)
             return false;
         }
     }
-    if (!board_has_valid_en_passant_target(board, board->ep_square, board->side))
+    if (!board_has_valid_ep(board))
     {
         board->ep_square = -1;
     }
@@ -956,7 +883,7 @@ bool is_move_pseudo_legal(const Board *board, Move move)
         {
             if (!is_cap)
                 return false;
-            if (to != board->ep_square || board->ep_square < 0)
+            if (to != board->ep_square)
                 return false;
             return (bitboard_pawn_attacks(side, from) & (1ULL << to)) != 0;
         }
@@ -1117,7 +1044,7 @@ uint64_t zobrist_hash_full(const Board *board)
 
     hash ^= ZOBRIST_CASTLE_KEYS[board->castling_rights];
 
-    if (board_has_en_passant_capture(board))
+    if (board->ep_square >= 0)
     {
         hash ^= ZOBRIST_EP_KEYS[file_of(board->ep_square)];
     }
@@ -1244,7 +1171,8 @@ bool board_make_move(Board *board, Move move, Undo *undo)
     int captured_square = to;
 
     // XOR out old EP key if any
-    if (board_has_en_passant_capture(board))
+    // EP invalid after any move
+    if (board->ep_square >= 0)
     {
         board->hash ^= ZOBRIST_EP_KEYS[file_of(board->ep_square)];
     }
@@ -1279,11 +1207,6 @@ bool board_make_move(Board *board, Move move, Undo *undo)
         {
             captured_square = side == WHITE ? to - 8 : to + 8;
             captured_piece = piece_for_side_at_type(side ^ 1, 0); // opponent pawn
-            if (to != board->ep_square || target_piece >= 0 || captured_square < 0 || captured_square >= 64 ||
-                board_piece_at(board, captured_square) != captured_piece)
-            {
-                return false;
-            }
             remove_piece_at(board, captured_piece, captured_square);
             board->hash ^= ZOBRIST_PIECES[captured_piece][captured_square];
         }
@@ -1319,10 +1242,16 @@ bool board_make_move(Board *board, Move move, Undo *undo)
     board->ep_square = -1;
     if (special == MOVE_SPECIAL_DOUBLE_PAWN)
     {
-        board->ep_square = side == WHITE ? from + 8 : from - 8;
+        int ep = side == WHITE ? from + 8 : from - 8;
+        U64 enemy_pawns = board->pieces[piece_for_side_at_type(side ^ 1, 0)];
+        if (bitboard_pawn_attacks(side, ep) & enemy_pawns)
+        {
+            board->ep_square = ep;
+            board->hash ^= ZOBRIST_EP_KEYS[file_of(ep)];
+        }
     }
 
-    if (piece_type == 0 || target_piece >= 0 || special == MOVE_SPECIAL_EN_PASSANT)
+    if (piece_type == 0 || target_piece >= 0)
     {
         board->halfmove_clock = 0;
     }
@@ -1343,12 +1272,6 @@ bool board_make_move(Board *board, Move move, Undo *undo)
 
     // XOR in side key (since side changes)
     board->hash ^= ZOBRIST_SIDE_KEY;
-
-    // XOR in new EP key if any
-    if (board_has_en_passant_capture(board))
-    {
-        board->hash ^= ZOBRIST_EP_KEYS[file_of(board->ep_square)];
-    }
 
     board->checkers = board_checkers(board, board->side);
     board->pinned_mask = board_pinned_mask(board, board->side);
@@ -1372,7 +1295,7 @@ void board_make_null_move(Board *board, Undo *undo)
     undo->captured_piece = -1;
     undo->move = MOVE_NONE;
 
-    if (board_has_en_passant_capture(board))
+    if (board->ep_square >= 0)
     {
         board->hash ^= ZOBRIST_EP_KEYS[file_of(board->ep_square)];
     }

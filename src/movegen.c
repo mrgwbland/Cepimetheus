@@ -71,7 +71,7 @@ int movegen_generate_noisy(const Board *board, Move *moves)
             {
                 continue;
             }
-            bool is_ep = (board->ep_square == target && board->ep_square >= 0);
+            bool is_ep = (board->ep_square == target);
             if (!is_ep && !(enemy & (1ULL << target)))
             {
                 continue;
