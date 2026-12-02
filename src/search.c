@@ -871,6 +871,8 @@ static SearchResult search_root_child(Board *board,
 
     SearchResult best = {-MATE_SCORE - 1, MOVE_NONE, {0}, 0};
     U64 orig_hash = board->hash;
+    int orig_opp_sq = board->sq_square[opp];
+    U64 base_hash = orig_hash ^ (orig_opp_sq >= 0 ? ZOBRIST_SQ_KEYS[opp][orig_opp_sq] : 0ULL);
     int hist_idx = (history != NULL && history->count > 0) ? (history->count - 1) : -1;
 
     while (opp_pawns && !search_should_stop(control, stats->nodes))
@@ -882,7 +884,8 @@ static SearchResult search_root_child(Board *board,
         board->pieces[opp_pawn] &= ~mask;
         board->pieces[opp_queen] |= mask;
         board->squares[sq] = opp_queen;
-        board->hash = orig_hash ^ ZOBRIST_PIECES[opp_pawn][sq] ^ ZOBRIST_PIECES[opp_queen][sq];
+        board->sq_square[opp] = sq;
+        board->hash = base_hash ^ ZOBRIST_PIECES[opp_pawn][sq] ^ ZOBRIST_PIECES[opp_queen][sq] ^ ZOBRIST_SQ_KEYS[opp][sq];
         if (hist_idx >= 0)
             history->keys[hist_idx] = board->hash;
 
@@ -891,6 +894,7 @@ static SearchResult search_root_child(Board *board,
         board->pieces[opp_queen] &= ~mask;
         board->pieces[opp_pawn] |= mask;
         board->squares[sq] = opp_pawn;
+        board->sq_square[opp] = orig_opp_sq;
         board->hash = orig_hash;
         if (hist_idx >= 0)
             history->keys[hist_idx] = orig_hash;

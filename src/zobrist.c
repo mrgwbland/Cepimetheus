@@ -5,6 +5,7 @@ uint64_t ZOBRIST_PIECES[PIECE_NB][64];
 uint64_t ZOBRIST_EP_KEYS[8];
 uint64_t ZOBRIST_CASTLE_KEYS[16];
 uint64_t ZOBRIST_SIDE_KEY;
+uint64_t ZOBRIST_SQ_KEYS[2][64];
 
 static uint64_t seed = 1070372ULL;
 
@@ -40,4 +41,12 @@ void zobrist_init(void)
     }
 
     ZOBRIST_SIDE_KEY = rand64();
+
+    for (int side = 0; side < 2; side++)
+    {
+        for (int sq = 0; sq < 64; sq++)
+        {
+            ZOBRIST_SQ_KEYS[side][sq] = rand64();
+        }
+    }
 }

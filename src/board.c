@@ -239,6 +239,8 @@ void board_clear(Board *board)
     board->fullmove_number = 1;
     board->king_square[WHITE] = -1;
     board->king_square[BLACK] = -1;
+    board->sq_square[WHITE] = -1;
+    board->sq_square[BLACK] = -1;
     board->castling_rook_square[0] = 7;
     board->castling_rook_square[1] = 0;
     board->castling_rook_square[2] = 63;
@@ -552,6 +554,7 @@ bool set_secret_queen(Board *board, int square)
     board->pieces[piece] &= ~mask;
     board->pieces[queen_piece] |= mask;
     board->squares[square] = queen_piece;
+    board->sq_square[side] = square;
 
     board->hash = zobrist_hash_full(board);
     board->checkers = board_checkers(board, board->side);
@@ -1049,7 +1052,25 @@ uint64_t zobrist_hash_full(const Board *board)
         hash ^= ZOBRIST_EP_KEYS[file_of(board->ep_square)];
     }
 
+    for (int s = 0; s < 2; s++)
+    {
+        if (board->sq_square[s] >= 0)
+        {
+            hash ^= ZOBRIST_SQ_KEYS[s][board->sq_square[s]];
+        }
+    }
+
     return hash;
+}
+
+static bool is_pawn_move(int side, int from, int to, bool is_capture)
+{
+    if (rank_of(to) == (side == WHITE ? 7 : 0))
+        return false; // Pawn to back rank reveals
+    if (is_capture)
+        return (bitboard_pawn_attacks(side, from) & (1ULL << to)) != 0; // Was it a pawn capture?
+    int step = side == WHITE ? 8 : -8;
+    return to == from + step || (rank_of(from) == (side == WHITE ? 1 : 6) && to == from + 2 * step); // Forward pawn move
 }
 
 void board_unmake_move(Board *board, const Undo *undo)
@@ -1132,6 +1153,8 @@ void board_unmake_move(Board *board, const Undo *undo)
     board->hash = undo->hash;
     board->checkers = undo->checkers;
     board->pinned_mask = undo->pinned_mask;
+    board->sq_square[WHITE] = undo->sq_square[WHITE];
+    board->sq_square[BLACK] = undo->sq_square[BLACK];
 }
 
 bool board_make_move(Board *board, Move move, Undo *undo)
@@ -1152,6 +1175,8 @@ bool board_make_move(Board *board, Move move, Undo *undo)
     undo->castling_rights = board->castling_rights;
     undo->ep_square = board->ep_square;
     undo->halfmove_clock = board->halfmove_clock;
+    undo->sq_square[WHITE] = board->sq_square[WHITE];
+    undo->sq_square[BLACK] = board->sq_square[BLACK];
     undo->move = move;
 
     int from = move_from(move);
@@ -1232,6 +1257,28 @@ bool board_make_move(Board *board, Move move, Undo *undo)
         add_piece_at(board, piece_to_move, to);
     }
     board->hash ^= ZOBRIST_PIECES[piece_to_move][to];
+
+    if (captured_piece >= 0 && captured_square == board->sq_square[side ^ 1])
+    {
+        // Remove opp SQ
+        board->hash ^= ZOBRIST_SQ_KEYS[side ^ 1][captured_square];
+        board->sq_square[side ^ 1] = -1;
+    }
+
+    if (from == board->sq_square[side])
+    {
+        // Remove our SQ
+        board->hash ^= ZOBRIST_SQ_KEYS[side][from];
+        if (is_pawn_move(side, from, to, captured_piece >= 0))
+        {
+            board->sq_square[side] = to;
+            board->hash ^= ZOBRIST_SQ_KEYS[side][to];
+        }
+        else
+        {
+            board->sq_square[side] = -1;
+        }
+    }
 
     clear_castling_rights_for_square(board, from, mover_piece);
     if (target_piece >= 0)

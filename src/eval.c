@@ -108,6 +108,7 @@ int endgame_contribution_weights[4] = {
 #define KING_CORNER_DISTANCE_BONUS 34
 
 #define DARK_SQUARES 0xAA55AA55AA55AA55ULL
+#define SECRET_QUEEN_BONUS 3000
 
 static int current_materialism = 100;
 
@@ -1579,6 +1580,18 @@ static int evaluate_internal(Board *board, EvalTrace *trace)
     else
     {
         score_param(&black_score, trace, TEMPO_BONUS, 1, false);
+    }
+
+    // Secret Queen bonus
+    if (board->sq_square[WHITE] >= 0)
+    {
+        white_score.mg += SECRET_QUEEN_BONUS;
+        white_score.eg += SECRET_QUEEN_BONUS;
+    }
+    if (board->sq_square[BLACK] >= 0)
+    {
+        black_score.mg += SECRET_QUEEN_BONUS;
+        black_score.eg += SECRET_QUEEN_BONUS;
     }
 
     int mg_total = white_score.mg - black_score.mg + pawn_score.mg;
