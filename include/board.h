@@ -55,6 +55,7 @@ typedef struct Board
     int halfmove_clock;
     int fullmove_number;
     int king_square[2];
+    int sq_square[2];
     bool sq_revealed[2];
     int castling_rook_square[4];
     U64 hash;
@@ -71,6 +72,7 @@ typedef struct Undo
     int ep_square;
     int halfmove_clock;
     int captured_piece;
+    int sq_square[2];
     Move move;
 } Undo;
 
