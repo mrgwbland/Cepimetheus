@@ -212,6 +212,18 @@ static void parse_go_limits(SearchLimits *limits, const char *line, const Board 
                 }
             }
         }
+        else if (strcmp(token, "nodes") == 0)
+        {
+            char *value = strtok(NULL, " \t\r\n");
+            if (value != NULL)
+            {
+                int parsed_nodes = atoi(value);
+                if (parsed_nodes > 0) // 0 means no limit
+                {
+                    limits->nodes = (unsigned long long)parsed_nodes;
+                }
+            }
+        }
         else if (strcmp(token, "movetime") == 0)
         {
             char *value = strtok(NULL, " \t\r\n");
@@ -274,7 +286,7 @@ static void parse_go_limits(SearchLimits *limits, const char *line, const Board 
         }
     }
 
-    if (!limits->has_clock_time && limits->movetime_ms <= 0 && limits->depth <= 0 && !limits->ponder)
+    if (!limits->has_clock_time && limits->movetime_ms <= 0 && limits->depth <= 0 && limits->nodes == 0 && !limits->ponder)
     {
         limits->infinite = true;
     }

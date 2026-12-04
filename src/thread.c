@@ -145,6 +145,7 @@ void smp_pool_start(SearchContext *primary,
     }
     worker_limits.has_clock_time = false;
     worker_limits.movetime_ms = 0;
+    worker_limits.nodes = 0;
     worker_limits.infinite = false;
     worker_limits.ponder = false;
 

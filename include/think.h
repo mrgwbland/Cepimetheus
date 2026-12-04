@@ -20,6 +20,7 @@ typedef struct SearchOptions
 typedef struct SearchLimits
 {
     int depth;
+    int nodes;
     int movetime_ms;
     int wtime_ms;
     int btime_ms;

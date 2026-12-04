@@ -64,6 +64,7 @@ struct SearchControl
     int base_soft_ms;
     int hard_ms;
     bool scale_soft_time;
+    int soft_nodes;
 
     bool stop;
     volatile bool *external_stop;

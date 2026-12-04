@@ -259,6 +259,11 @@ static void search_control_init(SearchControl *control,
         control->max_depth = limits->depth;
     }
 
+    if (limits->nodes > 0)
+    {
+        control->soft_nodes = limits->nodes;
+    }
+
     if (limits->movetime_ms > 0)
     {
         int budget = clamp_time_budget(limits->movetime_ms - overhead_ms);
@@ -287,7 +292,17 @@ static bool search_should_stop_soft(const SearchControl *control,
                                     unsigned long long total_nodes,
                                     const SearchContext *context)
 {
-    if (!control->has_time_limit || (control->ignore_limits != NULL && *control->ignore_limits))
+    if (control->ignore_limits != NULL && *control->ignore_limits)
+    {
+        return false;
+    }
+
+    if (control->soft_nodes > 0 && (total_nodes + smp_pool_nodes(context) > (unsigned long long)control->soft_nodes))
+    {
+        return true;
+    }
+
+    if (!control->has_time_limit)
     {
         return false;
     }
