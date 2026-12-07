@@ -2131,7 +2131,7 @@ int evaluate_position_with_weights(const char *fen, const int *weights)
 
     // 4. Generate pseudo-legal moves and check for legal moves (checkmate / stalemate detection)
     MoveList list;
-    movegen_generate_pseudo_legal(&board, &list);
+    generate_pseudo_legal(&board, &list);
 
     U64 pinned = board.pinned_mask;
     U64 checkers = board.checkers;

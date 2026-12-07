@@ -222,7 +222,7 @@ Move movepicker_next_move(MovePicker *mp)
         case STAGE_GENERATE_NOISY:
         {
             Move raw_noisy[MAX_ORDERED_MOVES];
-            int raw_count = movegen_generate_noisy(mp->board, raw_noisy);
+            int raw_count = generate_noisy(mp->board, raw_noisy);
             mp->count = 0;
             mp->bad_noisy_count = 0;
             for (int i = 0; i < raw_count; ++i)
@@ -327,7 +327,7 @@ Move movepicker_next_move(MovePicker *mp)
         case STAGE_GENERATE_QUIET:
         {
             Move raw_quiets[MAX_ORDERED_MOVES];
-            int raw_count = movegen_generate_quiet(mp->board, raw_quiets);
+            int raw_count = generate_quiet(mp->board, raw_quiets);
             mp->count = 0;
             for (int i = 0; i < raw_count; ++i)
             {

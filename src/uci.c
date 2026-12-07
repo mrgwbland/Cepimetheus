@@ -417,7 +417,7 @@ static unsigned long long perft_helper(Board *board, int depth)
     }
 
     MoveList list;
-    movegen_generate_pseudo_legal(board, &list);
+    generate_pseudo_legal(board, &list);
 
     if (list.count == 0)
     {
@@ -478,7 +478,7 @@ static void run_perft(Board *board, int depth)
     long long start_time = current_time_ms();
 
     MoveList list;
-    movegen_generate_pseudo_legal(board, &list);
+    generate_pseudo_legal(board, &list);
 
     unsigned long long total_nodes = 0;
     for (int i = 0; i < list.count; ++i)
@@ -509,6 +509,151 @@ static void run_perft(Board *board, int depth)
     printf("Total time: %lldms\n", total_time);
     printf("Overall NPS: %llu\n\n", overall_nps);
     fflush(stdout);
+}
+
+static int genfens_collect_legal(const Board *board, Move *legal_moves)
+{
+    MoveList pseudo;
+    generate_pseudo_legal(board, &pseudo);
+    int count = 0;
+    for (int i = 0; i < pseudo.count; ++i)
+    {
+        if (board_is_move_legal(board, pseudo.moves[i], board->pinned_mask, board->checkers))
+        {
+            legal_moves[count++] = pseudo.moves[i];
+        }
+    }
+    return count;
+}
+
+static void genfens_entry(const char *line, const SearchOptions *options, SearchContext *search_context)
+{
+    // Parse "genfens <count> seed <n>"
+    size_t count = 5;
+    unsigned int seed = 5;
+
+    char *endptr = NULL;
+    unsigned long long parsed_count = strtoull(line + 7, &endptr, 10);
+    if (endptr != line + 7)
+    {
+        count = (size_t)parsed_count;
+    }
+
+    const char *seed_str = strstr(line, "seed");
+    if (seed_str != NULL)
+    {
+        seed = (unsigned int)strtoull(seed_str + 4, NULL, 10);
+    }
+    if (count == 0)
+    {
+        return;
+    }
+    srand(seed);
+
+    // Hash table for deduplicating generated FENs
+    size_t table_cap = 16;
+    while (table_cap < count * 2)
+    {
+        table_cap *= 2;
+    }
+
+    char (*fens)[128] = malloc(count * sizeof(*fens));
+    size_t *table = malloc(table_cap * sizeof(size_t));
+    for (size_t i = 0; i < table_cap; ++i)
+    {
+        table[i] = SIZE_MAX; // empty hash slot
+    }
+
+    SearchOptions gen_options = *options;
+    gen_options.silent = true;
+    gen_options.threads = 1;
+
+    SearchLimits limits = {0};
+    limits.depth = 1;
+
+    size_t generated = 0;
+    size_t mask = table_cap - 1;
+
+    while (generated < count)
+    {
+        Board board;
+        board_init(&board);
+
+        Move legal_moves[MAX_ORDERED_MOVES];
+        bool terminal = false;
+        for (int ply = 0; ply < 8; ++ply)
+        {
+            int legal_count = genfens_collect_legal(&board, legal_moves);
+            if (legal_count == 0)
+            {
+                terminal = true;
+                break;
+            }
+            Undo undo;
+            board_make_move(&board, legal_moves[rand() % legal_count], &undo);
+        }
+
+        if (terminal || genfens_collect_legal(&board, legal_moves) == 0)
+        {
+            continue;
+        }
+
+        // Check if this FEN has already been generated
+        char fen[128];
+        board_to_fen(&board, fen, sizeof(fen));
+
+        size_t slot = (size_t)board.hash & mask;
+        bool duplicate = false;
+        while (table[slot] != SIZE_MAX)
+        {
+            if (strcmp(fens[table[slot]], fen) == 0)
+            {
+                duplicate = true;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+        if (duplicate)
+        {
+            continue;
+        }       
+
+        // Reject positions outside +/- 200 cp
+        RepetitionHistory history;
+        repetition_history_init(&history);
+        repetition_history_push(&history, board.hash);
+
+        unsigned long long nodes = 0;
+        volatile bool stop_signal = false;
+        SearchResult result = {0};
+        think(&board, &limits, &gen_options, &history, &stop_signal, NULL, &nodes, &result, search_context);
+
+        if (abs(result.score) > 2000)
+        {
+            continue;
+        }
+
+        // Store unique FEN and emit progress every 5000 positions
+        table[slot] = generated;
+        strcpy(fens[generated], fen);
+        generated++;
+
+        if (generated % 5000 == 0)
+        {
+            printf("info gencount %zu\n", generated);
+            fflush(stdout);
+        }
+    }
+
+    // Print all generated FENs at the end
+    for (size_t i = 0; i < generated; ++i)
+    {
+        printf("info string genfens %s\n", fens[i]);
+    }
+    fflush(stdout);
+
+    free(fens);
+    free(table);
 }
 
 void uci_loop(int argc, char *argv[])
@@ -965,6 +1110,13 @@ void uci_loop(int argc, char *argv[])
             int score = evaluate_position(&board);
             printf("%d\n", score);
             fflush(stdout);
+            continue;
+        }
+
+        if (strncmp(line, "genfens", 7) == 0 && (line[7] == '\0' || line[7] == ' ' || line[7] == '\t' || line[7] == '\r' || line[7] == '\n'))
+        {
+            search_thread_stop_and_join(&search_thread);
+            genfens_entry(line, &options, global_search_context);
             continue;
         }
 

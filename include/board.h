@@ -2,6 +2,7 @@
 #define BOARD_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "bitboard.h"
@@ -84,6 +85,7 @@ extern bool option_chess960;
 void board_init(Board *board);
 bool board_set_special(Board *board, const char *name);
 bool board_set_fen(Board *board, const char *fen);
+void board_to_fen(const Board *board, char *buffer, size_t buffer_size);
 void board_clear(Board *board);
 void repetition_history_init(RepetitionHistory *history);
 bool repetition_history_push(RepetitionHistory *history, U64 key);

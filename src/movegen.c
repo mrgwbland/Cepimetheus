@@ -43,7 +43,7 @@ static int try_add_castle_move(const Board *board, Move *moves, int count, int s
     return count;
 }
 
-int movegen_generate_noisy(const Board *board, Move *moves)
+int generate_noisy(const Board *board, Move *moves)
 {
     if (board == NULL || moves == NULL)
     {
@@ -177,7 +177,7 @@ int movegen_generate_noisy(const Board *board, Move *moves)
     return count;
 }
 
-int movegen_generate_quiet(const Board *board, Move *moves)
+int generate_quiet(const Board *board, Move *moves)
 {
     if (board == NULL || moves == NULL)
     {
@@ -292,15 +292,15 @@ int movegen_generate_quiet(const Board *board, Move *moves)
     return count;
 }
 
-void movegen_generate_pseudo_legal(const Board *board, MoveList *list)
+void generate_pseudo_legal(const Board *board, MoveList *list)
 {
     list->count = 0;
     if (board == NULL)
     {
         return;
     }
-    int noisy_count = movegen_generate_noisy(board, list->moves);
-    int quiet_count = movegen_generate_quiet(board, list->moves + noisy_count);
+    int noisy_count = generate_noisy(board, list->moves);
+    int quiet_count = generate_quiet(board, list->moves + noisy_count);
     list->count = noisy_count + quiet_count;
 }
 
@@ -312,7 +312,7 @@ bool movegen_find_legal_move(Board *board, const char *uci_move, Move *out_move)
     }
 
     MoveList list;
-    movegen_generate_pseudo_legal(board, &list);
+    generate_pseudo_legal(board, &list);
     char buffer[6];
     for (int i = 0; i < list.count; ++i)
     {

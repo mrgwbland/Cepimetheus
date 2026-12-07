@@ -4,6 +4,7 @@
 #include "../include/zobrist.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -535,6 +536,93 @@ bool board_set_fen(Board *board, const char *fen)
     board->checkers = board_checkers(board, board->side);
     board->pinned_mask = board_pinned_mask(board, board->side);
     return board->king_square[WHITE] >= 0 && board->king_square[BLACK] >= 0;
+}
+
+void board_to_fen(const Board *board, char *buffer, size_t buffer_size)
+{
+    if (board == NULL || buffer == NULL || buffer_size == 0)
+    {
+        return;
+    }
+
+    static const char PIECE_CHARS[PIECE_NB] = "PNBRQKpnbrqk";
+    char fen[128]; // Build the FEN
+    size_t pos = 0;
+
+    for (int rank = 7; rank >= 0; rank--)
+    {
+        int empty = 0;
+        for (int file = 0; file < 8; file++)
+        {
+            int piece = board->squares[rank * 8 + file];
+            if (piece < 0 || piece >= PIECE_NB)
+            {
+                empty++;
+            }
+            else
+            {
+                if (empty > 0)
+                {
+                    fen[pos++] = (char)('0' + empty);
+                    empty = 0;
+                }
+                fen[pos++] = PIECE_CHARS[piece];
+            }
+        }
+        if (empty > 0)
+        {
+            fen[pos++] = (char)('0' + empty);
+        }
+        if (rank > 0)
+        {
+            fen[pos++] = '/';
+        }
+    }
+
+    fen[pos++] = ' ';
+    fen[pos++] = board->side == WHITE ? 'w' : 'b';
+    fen[pos++] = ' ';
+
+    bool rights = false;
+    if (board->castling_rights & CASTLE_WHITE_KING)
+    {
+        fen[pos++] = 'K';
+        rights = true;
+    }
+    if (board->castling_rights & CASTLE_WHITE_QUEEN)
+    {
+        fen[pos++] = 'Q';
+        rights = true;
+    }
+    if (board->castling_rights & CASTLE_BLACK_KING)
+    {
+        fen[pos++] = 'k';
+        rights = true;
+    }
+    if (board->castling_rights & CASTLE_BLACK_QUEEN)
+    {
+        fen[pos++] = 'q';
+        rights = true;
+    }
+    if (!rights)
+    {
+        fen[pos++] = '-';
+    }
+
+    fen[pos++] = ' ';
+    
+    if (board->ep_square >= 0)
+    {
+        board_square_to_string(board->ep_square, fen + pos);
+        pos += 2;
+    }
+    else
+    {
+        fen[pos++] = '-';
+    }
+    fen[pos] = '\0';
+
+    snprintf(buffer, buffer_size, "%s %d %d", fen, board->halfmove_clock, board->fullmove_number);
 }
 
 bool board_is_square_attacked_with_occupancy(const Board *board, int square, int attacker_side, U64 occupancy)

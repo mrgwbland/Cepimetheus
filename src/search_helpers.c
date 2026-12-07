@@ -187,7 +187,7 @@ bool board_has_any_legal_move(Board *board)
     }
 
     MoveList list;
-    movegen_generate_pseudo_legal(board, &list);
+    generate_pseudo_legal(board, &list);
     return has_any_legal_move(board, &list);
 }
 
@@ -396,7 +396,7 @@ void root_moves_init(RootMoveTable *table, Board *board, const Move *search_move
     table->count = 0;
 
     MoveList list;
-    movegen_generate_pseudo_legal(board, &list);
+    generate_pseudo_legal(board, &list);
 
     for (int i = 0; i < list.count; ++i)
     {
