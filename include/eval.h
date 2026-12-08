@@ -18,6 +18,7 @@ EvalTerminalState eval_terminal_state(const Board *board, bool has_legal_move);
 int eval_terminal_score(EvalTerminalState terminal_state, int ply);
 void init_eval(void);
 int evaluate_position(Board *board);
+void debug_eval(const Board *board);
 U64 board_pawn_key(const Board *board);
 bool is_material_draw(const Board *board);
 

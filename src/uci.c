@@ -1090,9 +1090,7 @@ void uci_loop(int argc, char *argv[])
         if (strncmp(line, "eval", 4) == 0 && (line[4] == '\0' || line[4] == ' ' || line[4] == '\t' || line[4] == '\r' || line[4] == '\n'))
         {
             search_thread_stop_and_join(&search_thread);
-            int score = evaluate_position(&board);
-            printf("%d\n", score);
-            fflush(stdout);
+            debug_eval(&board);
             continue;
         }
 
