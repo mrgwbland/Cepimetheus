@@ -1,13 +1,15 @@
 VERSION ?= dev
 CC ?= gcc
 THREAD_FLAGS ?= -pthread -fopenmp
-CFLAGS ?= -Ofast -march=native -flto=auto -MMD -MP -Wall -Wextra -Wpedantic -Iinclude $(THREAD_FLAGS) -DENGINE_VERSION=\"$(VERSION)\" -g -fno-omit-frame-pointer #(last two for profiling)
-RELEASE_FLAGS ?= -Ofast -flto=auto -MMD -MP -Iinclude $(THREAD_FLAGS) -DENGINE_VERSION=\"$(VERSION)\"
+CFLAGS ?= -Ofast -march=native -flto=auto -MMD -MP -Wall -Wextra -Wpedantic -Iinclude -I$(BUILD_DIR) $(THREAD_FLAGS) -DENGINE_VERSION=\"$(VERSION)\" -g -fno-omit-frame-pointer #(last two for profiling)
+RELEASE_FLAGS ?= -Ofast -flto=auto -MMD -MP -Iinclude -I$(BUILD_DIR) $(THREAD_FLAGS) -DENGINE_VERSION=\"$(VERSION)\"
 WIN_CC ?= x86_64-w64-mingw32-gcc
 WIN32_CC ?= i686-w64-mingw32-gcc
 BUILD_DIR ?= release
 
 EXE := $(BUILD_DIR)/Cepimetheus
+NET_FILE := nets/cepi0.bin
+NET_HEADER := $(BUILD_DIR)/net.h
 
 SRC := \
     src/main.c \
@@ -36,6 +38,12 @@ spsa: CFLAGS += -DSPSA_TUNING
 spsa: clean $(EXE)
 
 
+$(BUILD_DIR)/eval.o: $(NET_HEADER)
+
+$(NET_HEADER): $(NET_FILE)
+	mkdir -p $(BUILD_DIR)
+	python3 -c 'import pathlib; d=pathlib.Path("$(NET_FILE)").read_bytes(); pathlib.Path("$(NET_HEADER)").write_text("static const uint8_t raw_net_data[] = {" + ",".join(map(str, d)) + "};\n")'
+
 $(BUILD_DIR)/%.o: src/%.c
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -52,7 +60,7 @@ windows:
 	$(MAKE) clean
 	$(MAKE) CC=$(WIN_CC) EXE=$(BUILD_DIR)/Cepimetheus.exe THREAD_FLAGS='-pthread -static -static-libgcc'
 
-release:
+release: $(NET_HEADER)
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(RELEASE_FLAGS) -march=x86-64 $(SRC) -o $(BUILD_DIR)/Cepimetheus-$(VERSION)-64 -lm
 	$(WIN_CC) $(RELEASE_FLAGS) -march=x86-64 -static -static-libgcc $(SRC) -o $(BUILD_DIR)/Cepimetheus-$(VERSION)-64.exe -lm

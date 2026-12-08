@@ -2,6 +2,27 @@
 #include "tt.h"
 
 #include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define NN_INPUT_SIZE 768 // 64 squares * 6 piece types * 2 colours
+#define NN_HL_SIZE 64
+#define NN_QA 255
+#define NN_QB 64
+#define NN_SCALE 400
+
+typedef struct
+{
+    int16_t l0w[NN_INPUT_SIZE][NN_HL_SIZE]; // Weights for each input feature to each HL neuron
+    int16_t l0b[NN_HL_SIZE]; // Biases for each HL neuron
+    int16_t l1w[NN_HL_SIZE]; // Weights from each HL neuron to the output neuon
+    int16_t l1b; // Bias for the output neuron
+} NN;
+
+static NN nn;
+
+#include "net.h"
 
 static inline U64 pawn_mix_u64(U64 value)
 {
@@ -101,19 +122,72 @@ int eval_terminal_score(EvalTerminalState terminal_state, int ply)
 
 void init_eval(void)
 {
+    // Load weights and biases from the raw net data
+    const uint8_t *ptr = raw_net_data;
+    memcpy(nn.l0w, ptr, sizeof(nn.l0w));
+    ptr += sizeof(nn.l0w);
+    memcpy(nn.l0b, ptr, sizeof(nn.l0b));
+    ptr += sizeof(nn.l0b);
+    memcpy(nn.l1w, ptr, sizeof(nn.l1w));
+    ptr += sizeof(nn.l1w);
+    memcpy(&nn.l1b, ptr, sizeof(nn.l1b));
 }
 
-int evaluate_position(Board *board)
+static inline int32_t screlu(int16_t x)
 {
-    static const int piece_values[5] = {100, 300, 330, 500, 900};
+    int32_t clamped = x < 0 ? 0 : (x > NN_QA ? NN_QA : x);
+    return clamped * clamped;
+}
 
-    int score = 0;
-    for (int pt = 0; pt < 5; ++pt)
+static int evaluate_internal(const Board *board, bool debug)
+{
+    int16_t hl_neurons[NN_HL_SIZE];
+    int active_indices[32];
+    int active_count = 0;
+
+    for (int i = 0; i < NN_HL_SIZE; ++i)
+        hl_neurons[i] = nn.l0b[i]; // Biases represent the starting value of each neuron
+
+    const int flip = board->side == WHITE ? 0 : 56;
+    const int w_shift = board->side == WHITE ? 0 : 6;
+    const int b_shift = board->side == WHITE ? 0 : -6;
+
+    // For each white piece add its weights to the hl neurons
+    U64 white_occ = board->occupancy[WHITE];
+    while (white_occ)
     {
-        int w_count = __builtin_popcountll(board->pieces[WHITE_PAWN + pt]);
-        int b_count = __builtin_popcountll(board->pieces[BLACK_PAWN + pt]);
-        score += (w_count - b_count) * piece_values[pt];
+        int sq = bitboard_pop_lsb(&white_occ);
+        int idx = (board->squares[sq] + w_shift) * 64 + (sq ^ flip);
+
+        if (debug && active_count < 32)
+            active_indices[active_count++] = idx;
+
+        // Mutate each hl neuron by corresponding weight
+        for (int i = 0; i < NN_HL_SIZE; ++i)
+            hl_neurons[i] += nn.l0w[idx][i];
     }
+
+    // For each black piece add its weights to the hl neurons
+    U64 black_occ = board->occupancy[BLACK];
+    while (black_occ)
+    {
+        int sq = bitboard_pop_lsb(&black_occ);
+        int idx = (board->squares[sq] + b_shift) * 64 + (sq ^ flip);
+
+        if (debug && active_count < 32)
+            active_indices[active_count++] = idx;
+
+        for (int i = 0; i < NN_HL_SIZE; ++i)
+            hl_neurons[i] += nn.l0w[idx][i];
+    }
+
+    // Apply activation function (screlu)
+    int64_t sum = 0;
+    for (int i = 0; i < NN_HL_SIZE; ++i)
+        sum += (int64_t)screlu(hl_neurons[i]) * nn.l1w[i];
+
+    // Calculate final score (cp)
+    int score = (int)(((sum / NN_QA + nn.l1b) * NN_SCALE) / (NN_QA * NN_QB));
 
     int max_eval = MATE_SCORE - MAX_PLY_DEPTH;
     if (score > max_eval)
@@ -121,5 +195,32 @@ int evaluate_position(Board *board)
     else if (score < -max_eval)
         score = -max_eval;
 
-    return board->side == WHITE ? score : -score;
+    if (debug)
+    {
+        printf("First 16 HL biases:");
+        for (int i = 0; i < 16; ++i)
+            printf(" %d", nn.l0b[i]);
+        printf("\nOutput neuron bias: %d\n", nn.l1b);
+        printf("Active indices:");
+        for (int i = 0; i < active_count; ++i)
+            printf(" %d", active_indices[i]);
+        printf("\nFirst 16 accumulator values:");
+        for (int i = 0; i < 16; ++i)
+            printf(" %d", hl_neurons[i]);
+        printf("\nUnscaled eval without output bias: %lld\n", (long long)sum);
+        printf("Final evaluation: %d cp\n", score);
+        fflush(stdout);
+    }
+
+    return score;
+}
+
+int evaluate_position(Board *board)
+{
+    return evaluate_internal(board, false);
+}
+
+void debug_eval(const Board *board)
+{
+    evaluate_internal(board, true);
 }
