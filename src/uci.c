@@ -1086,7 +1086,7 @@ void uci_loop(int argc, char *argv[])
             }
 
             unsigned long long overall_nps = (total_nodes * 1000ULL) / (total_time > 0 ? total_time : 1);
-            printf("%llu nodes %llu nps %lld ms 0x%016llx hash\n", total_nodes, overall_nps, total_time, bench_hash);
+            printf("nodes %llu nps %llu ms %lld hash 0x%016llx\n", total_nodes, overall_nps, total_time, bench_hash);
             fflush(stdout);
             continue;
         }
