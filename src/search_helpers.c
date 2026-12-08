@@ -327,7 +327,6 @@ void search_context_clear(SearchContext *context)
     if (context->thread_index == 0)
     {
         transposition_table_clear(context->table);
-        clear_pawn_table();
         smp_pool_clear(context);
     }
 }

@@ -1,5 +1,5 @@
 #include "board.h"
-#include "endgame.h"
+#include "eval.h"
 #include "movegen.h"
 #include "../include/zobrist.h"
 

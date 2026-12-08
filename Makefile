@@ -1,4 +1,4 @@
-VERSION ?= 18.0.0
+VERSION ?= dev
 CC ?= gcc
 THREAD_FLAGS ?= -pthread -fopenmp
 CFLAGS ?= -Ofast -march=native -flto=auto -MMD -MP -Wall -Wextra -Wpedantic -Iinclude $(THREAD_FLAGS) -DENGINE_VERSION=\"$(VERSION)\" -g -fno-omit-frame-pointer #(last two for profiling)
@@ -8,14 +8,11 @@ WIN32_CC ?= i686-w64-mingw32-gcc
 BUILD_DIR ?= release
 
 EXE := $(BUILD_DIR)/Cepimetheus
-TUNING_EXE := $(BUILD_DIR)/engine.so
 
 SRC := \
     src/main.c \
     src/uci.c \
     src/eval.c \
-    src/eval_helpers.c \
-    src/endgame.c \
     src/search.c \
     src/search_helpers.c \
     src/tt.c \
@@ -29,20 +26,9 @@ SRC := \
     src/zobrist.c \
     src/see.c
 
-# Source files needed exclusively for evaluation tuning (excludes search/UCI loops)
-TUNING_SRC := \
-    src/eval.c \
-    src/eval_helpers.c \
-    src/endgame.c \
-    src/movegen.c \
-    src/move.c \
-    src/board.c \
-    src/bitboard.c \
-    src/zobrist.c
-
 OBJ := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SRC))
 
-.PHONY: all clean run windows tuning release spsa
+.PHONY: all clean run windows release spsa
 
 all: $(EXE)
 
@@ -58,13 +44,6 @@ $(EXE): $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ -lm
 
 -include $(OBJ:.o=.d)
-
-# Compiles the shared library directly from sources to safely inject -fPIC
-tuning: $(TUNING_EXE)
-
-$(TUNING_EXE): $(TUNING_SRC)
-	mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -fPIC -shared $^ -o $(TUNING_EXE)
 
 run: $(EXE)
 	./$(EXE)

@@ -727,7 +727,6 @@ void uci_loop(int argc, char *argv[])
             printf("option name Display_Currmove type check default false\n");
             printf("option name UCI_Chess960 type check default false\n");
             printf("option name Ponder type check default false\n");
-            printf("option name Materialism type spin default 100 min 0 max 199\n");
 #ifdef SPSA_TUNING
             // Pruning & reductions
             printf("option name FutilityMargin type spin default %d min 0 max 10000\n", futility_margin);
@@ -930,22 +929,6 @@ void uci_loop(int argc, char *argv[])
                     while (*valuetoken == ' ' || *valuetoken == '\t')
                         valuetoken++;
                     options.ponder = (strncmp(valuetoken, "true", 4) == 0);
-                }
-                else if (strncmp(nametoken, "materialism", 11) == 0 && valuetoken != NULL)
-                {
-                    valuetoken += 5;
-                    while (*valuetoken == ' ' || *valuetoken == '\t')
-                        valuetoken++;
-                    int parsed_materialism = atoi(valuetoken);
-                    if (parsed_materialism >= 0 && parsed_materialism <= 199)
-                    {
-                        if (parsed_materialism != get_materialism())
-                        {
-                            search_thread_stop_and_join(&search_thread);
-                            set_materialism(parsed_materialism);
-                            search_context_clear(global_search_context);
-                        }
-                    }
                 }
 #ifdef SPSA_TUNING
                 if (valuetoken != NULL)
