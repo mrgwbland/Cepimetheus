@@ -58,6 +58,7 @@ My testing games include several third party "anchor engines", these are engines
 * Counter Move Heuristic
 * History Heuristic
 * Root Move Ordering
+* Continuation History
 
 ### Selectivity
 * Check Extensions
@@ -75,10 +76,7 @@ My testing games include several third party "anchor engines", these are engines
 * Improving Flag
 
 ### Evaluation
-* No PST Hand Crafted Evaluation
-* Tapered Evaluation
-* Custom Automated Tuning
-* Specific Endgame Knowledge
+* Neural net
 * Pawn structure corrhist
 
 ### Board Representation
@@ -88,7 +86,6 @@ My testing games include several third party "anchor engines", these are engines
 * MultiPV Support
 * Allocatable Hash Table Size (in megabytes)
 * Move Overhead Adjustment
-* Materialism modifier
 
 ## Download
 To use this engine please click on the "releases" section of the github page. For newer versions I have provided a range of binaries for use on Windows or Linux. \
