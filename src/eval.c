@@ -7,7 +7,6 @@
 #include <string.h>
 
 #define NN_INPUT_SIZE 768 // 64 squares * 6 piece types * 2 colours
-#define NN_HL_SIZE 64
 #define NN_QA 255
 #define NN_QB 64
 #define NN_SCALE 400
@@ -139,47 +138,46 @@ static inline int32_t screlu(int16_t x)
     return clamped * clamped;
 }
 
+static inline void hl_mutate(HiddenLayer *hl, int piece, int square, int perspective);
+
+void hl_init(const Board *board, HiddenLayer *hl, int perspective)
+{
+    // Biases represent the starting value of each neuron
+    // Therefore only used in init
+    for (int i = 0; i < NN_HL_SIZE; ++i)
+        hl->values[perspective][i] = nn.l0b[i];
+
+    // For each piece add its weights to the hl neurons
+    U64 occ = board->occupancy[BOTH];
+    while (occ)
+    {
+        int sq = bitboard_pop_lsb(&occ);
+        hl_mutate(hl, board->squares[sq], sq, perspective);
+    }
+}
+
+static inline void hl_mutate(HiddenLayer *hl, int piece, int sq, int perspective)
+{
+    // For black's perspective flip the board and swap piece colours
+    if (perspective == BLACK)
+    {
+        sq ^= 56; // Flip rank
+        if (piece < BLACK_PAWN)
+            piece += 6; // White -> Black (opponent)
+        else
+            piece -= 6; // Black -> White (own)
+    }
+
+    // Mutate each hl neuron by corresponding weight
+    for (int i = 0; i < NN_HL_SIZE; ++i)
+        hl->values[perspective][i] += nn.l0w[piece * 64 + sq][i];
+}
+
 static int evaluate_internal(const Board *board, bool debug)
 {
-    int16_t hl_neurons[NN_HL_SIZE];
-    int active_indices[32];
-    int active_count = 0;
-
-    for (int i = 0; i < NN_HL_SIZE; ++i)
-        hl_neurons[i] = nn.l0b[i]; // Biases represent the starting value of each neuron
-
-    const int flip = board->side == WHITE ? 0 : 56;
-    const int w_shift = board->side == WHITE ? 0 : 6;
-    const int b_shift = board->side == WHITE ? 0 : -6;
-
-    // For each white piece add its weights to the hl neurons
-    U64 white_occ = board->occupancy[WHITE];
-    while (white_occ)
-    {
-        int sq = bitboard_pop_lsb(&white_occ);
-        int idx = (board->squares[sq] + w_shift) * 64 + (sq ^ flip);
-
-        if (debug && active_count < 32)
-            active_indices[active_count++] = idx;
-
-        // Mutate each hl neuron by corresponding weight
-        for (int i = 0; i < NN_HL_SIZE; ++i)
-            hl_neurons[i] += nn.l0w[idx][i];
-    }
-
-    // For each black piece add its weights to the hl neurons
-    U64 black_occ = board->occupancy[BLACK];
-    while (black_occ)
-    {
-        int sq = bitboard_pop_lsb(&black_occ);
-        int idx = (board->squares[sq] + b_shift) * 64 + (sq ^ flip);
-
-        if (debug && active_count < 32)
-            active_indices[active_count++] = idx;
-
-        for (int i = 0; i < NN_HL_SIZE; ++i)
-            hl_neurons[i] += nn.l0w[idx][i];
-    }
+    HiddenLayer hl;
+    hl_init(board, &hl, board->side);
+    const int16_t *hl_neurons = hl.values[board->side];
 
     // Apply activation function (screlu)
     int64_t sum = 0;
@@ -201,10 +199,7 @@ static int evaluate_internal(const Board *board, bool debug)
         for (int i = 0; i < 16; ++i)
             printf(" %d", nn.l0b[i]);
         printf("\nOutput neuron bias: %d\n", nn.l1b);
-        printf("Active indices:");
-        for (int i = 0; i < active_count; ++i)
-            printf(" %d", active_indices[i]);
-        printf("\nFirst 16 accumulator values:");
+        printf("First 16 accumulator values:");
         for (int i = 0; i < 16; ++i)
             printf(" %d", hl_neurons[i]);
         printf("\nUnscaled eval without output bias: %lld\n", (long long)sum);
