@@ -25,7 +25,12 @@ typedef struct
 
 void init_eval(void);
 void hl_init(const Board *board, HiddenLayer *hl, int perspective);
-int evaluate_position(Board *board);
+void acc_make_move(const HiddenLayer *prev,
+                  HiddenLayer *new,
+                  const Board *board,
+                  Move move,
+                  int captured_piece);
+int evaluate_position(const Board *board, const HiddenLayer *hl);
 void debug_eval(const Board *board);
 U64 board_pawn_key(const Board *board);
 bool is_material_draw(const Board *board);

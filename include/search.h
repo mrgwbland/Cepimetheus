@@ -2,6 +2,7 @@
 #define SEARCH_H
 
 #include "board.h"
+#include "eval.h"
 #include "tt.h"
 #include <stdatomic.h>
 #include <stddef.h>
@@ -36,6 +37,7 @@ typedef struct SearchStack
     Move move;
     Move excluded_move;
     ContHistEntry *cont_entry;
+    HiddenLayer accumulator;
 } SearchStack;
 
 typedef struct

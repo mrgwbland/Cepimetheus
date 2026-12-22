@@ -138,7 +138,7 @@ static inline int32_t screlu(int16_t x)
     return clamped * clamped;
 }
 
-static inline void hl_mutate(HiddenLayer *hl, int piece, int square, int perspective);
+static inline void hl_mutate(HiddenLayer *hl, int piece, int square, int perspective, bool add);
 
 void hl_init(const Board *board, HiddenLayer *hl, int perspective)
 {
@@ -152,11 +152,11 @@ void hl_init(const Board *board, HiddenLayer *hl, int perspective)
     while (occ)
     {
         int sq = bitboard_pop_lsb(&occ);
-        hl_mutate(hl, board->squares[sq], sq, perspective);
+        hl_mutate(hl, board->squares[sq], sq, perspective, true);
     }
 }
 
-static inline void hl_mutate(HiddenLayer *hl, int piece, int sq, int perspective)
+static inline void hl_mutate(HiddenLayer *hl, int piece, int sq, int perspective, bool add)
 {
     // For black's perspective flip the board and swap piece colours
     if (perspective == BLACK)
@@ -168,16 +168,76 @@ static inline void hl_mutate(HiddenLayer *hl, int piece, int sq, int perspective
             piece -= 6; // Black -> White (own)
     }
 
+    int idx = piece * 64 + sq;
+
     // Mutate each hl neuron by corresponding weight
-    for (int i = 0; i < NN_HL_SIZE; ++i)
-        hl->values[perspective][i] += nn.l0w[piece * 64 + sq][i];
+    if (add)
+    {
+        for (int i = 0; i < NN_HL_SIZE; ++i)
+            hl->values[perspective][i] += nn.l0w[idx][i];
+    }
+    else
+    {
+        for (int i = 0; i < NN_HL_SIZE; ++i)
+            hl->values[perspective][i] -= nn.l0w[idx][i];
+    }
 }
 
-static int evaluate_internal(const Board *board, bool debug)
+void acc_make_move(const HiddenLayer *prev, // acc of previous ply
+                  HiddenLayer *new, // acc of new ply
+                  const Board *board, // board after move
+                  Move move,
+                  int captured_piece)
 {
-    HiddenLayer hl;
-    hl_init(board, &hl, board->side);
-    const int16_t *hl_neurons = hl.values[board->side];
+    // Start acc as copy of previous acc
+    *new = *prev;
+
+    int from = move_from(move);
+    int to = move_to(move);
+    MoveSpecial special = move_special(move);
+    int original_side = board->side ^ 1;
+    int moved_piece = board->squares[to];
+
+    // Remove from from from and to from to
+    for (int p = 0; p < 2; ++p)
+    {
+        if (move_is_promotion(move))
+            hl_mutate(new, original_side == WHITE ? WHITE_PAWN : BLACK_PAWN, from, p, false);
+        else
+            hl_mutate(new, moved_piece, from, p, false);
+        hl_mutate(new, moved_piece, to, p, true);
+    }
+
+    // Special moves require additional acc updates
+
+    if (special == MOVE_SPECIAL_CASTLE)
+    {
+        int rook_piece = original_side == WHITE ? WHITE_ROOK : BLACK_ROOK;
+        int rook_idx = (original_side == WHITE ? 0 : 2) + ((to == 6 || to == 62) ? 0 : 1);
+        int rook_from = board->castling_rook_square[rook_idx];
+        int rook_to = (original_side == WHITE ? 0 : 56) + ((to == 6 || to == 62) ? 5 : 3);
+
+        for (int p = 0; p < 2; ++p)
+        {
+            hl_mutate(new, rook_piece, rook_from, p, false);
+            hl_mutate(new, rook_piece, rook_to, p, true);
+        }
+        return;
+    }
+
+    // Captures
+    if (captured_piece >= 0)
+    {
+        if (special == MOVE_SPECIAL_EN_PASSANT)
+            to = original_side == WHITE ? to - 8 : to + 8;
+        for (int p = 0; p < 2; ++p)
+            hl_mutate(new, captured_piece, to, p, false);
+    }
+}
+
+static int evaluate_internal(const Board *board, const HiddenLayer *hl, bool debug)
+{
+    const int16_t *hl_neurons = hl->values[board->side];
 
     // Apply activation function (screlu)
     int64_t sum = 0;
@@ -210,12 +270,14 @@ static int evaluate_internal(const Board *board, bool debug)
     return score;
 }
 
-int evaluate_position(Board *board)
+int evaluate_position(const Board *board, const HiddenLayer *hl)
 {
-    return evaluate_internal(board, false);
+    return evaluate_internal(board, hl, false);
 }
 
 void debug_eval(const Board *board)
 {
-    evaluate_internal(board, true);
+    HiddenLayer hl;
+    hl_init(board, &hl, board->side);
+    evaluate_internal(board, &hl, true);
 }

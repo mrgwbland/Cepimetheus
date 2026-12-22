@@ -43,7 +43,7 @@ static int quiescence(Board *board,
     }
     else
     {
-        raw_eval = evaluate_position(board);
+        raw_eval = evaluate_position(board, &ss->accumulator);
         stand_pat = raw_eval + pawn_corr_score(context, board);
         if (stand_pat >= MATE_SCORE - MAX_PLY_DEPTH)
             stand_pat = MATE_SCORE - MAX_PLY_DEPTH - 1;
@@ -114,6 +114,7 @@ static int quiescence(Board *board,
         (ss + 1)->static_eval = EVAL_NONE;
         (ss + 1)->excluded_move = MOVE_NONE;
         (ss + 1)->cont_entry = (context != NULL && move_piece >= 0 && move_piece < PIECE_NB) ? &context->cont_hist[move_piece][move_to(move)] : NULL;
+        acc_make_move(&ss->accumulator, &(ss + 1)->accumulator, board, move, undo.captured_piece);
 
         int score = -quiescence(board, -beta, -alpha, history, stats, ss + 1, qply + 1, context, control, lichess_draw_rules);
 
@@ -384,6 +385,7 @@ static SearchResult negamax(Board *board,
         (ss + 1)->static_eval = EVAL_NONE;
         (ss + 1)->excluded_move = MOVE_NONE;
         (ss + 1)->cont_entry = NULL;
+        (ss + 1)->accumulator = ss->accumulator;
         SearchResult null_child = negamax(board,
                                           child_depth,
                                           -beta,
@@ -470,7 +472,7 @@ static SearchResult negamax(Board *board,
         }
         else
         {
-            raw_eval = evaluate_position(board);
+            raw_eval = evaluate_position(board, &ss->accumulator);
         }
         int static_eval = raw_eval + pawn_corr_score(context, board);
         if (static_eval >= MATE_SCORE - MAX_PLY_DEPTH)
@@ -631,6 +633,7 @@ static SearchResult negamax(Board *board,
         (ss + 1)->static_eval = EVAL_NONE;
         (ss + 1)->excluded_move = MOVE_NONE;
         (ss + 1)->cont_entry = (context != NULL && move_piece >= 0 && move_piece < PIECE_NB) ? &context->cont_hist[move_piece][move_to(move)] : NULL;
+        acc_make_move(&ss->accumulator, &(ss + 1)->accumulator, board, move, undo.captured_piece);
 
         int ext = (move == tt_move) ? extension : 0;
         SearchResult child;
@@ -855,6 +858,8 @@ SearchResult search_root(Board *board,
     SearchStack *ss = stack + STACK_OFFSET;
     ss->ply = 0;
     ss->move = MOVE_NONE;
+    hl_init(board, &ss->accumulator, WHITE);
+    hl_init(board, &ss->accumulator, BLACK);
     int raw_eval = EVAL_NONE;
     if (!board_is_in_check(board, board->side))
     {
@@ -865,7 +870,7 @@ SearchResult search_root(Board *board,
         }
         else
         {
-            raw_eval = evaluate_position(board);
+            raw_eval = evaluate_position(board, &ss->accumulator);
         }
         int static_eval = raw_eval + pawn_corr_score(context, board);
         if (static_eval >= MATE_SCORE - MAX_PLY_DEPTH)
@@ -960,6 +965,7 @@ SearchResult search_root(Board *board,
         (ss + 1)->static_eval = EVAL_NONE;
         (ss + 1)->excluded_move = MOVE_NONE;
         (ss + 1)->cont_entry = (context != NULL && move_piece >= 0 && move_piece < PIECE_NB) ? &context->cont_hist[move_piece][move_to(move)] : NULL;
+        acc_make_move(&ss->accumulator, &(ss + 1)->accumulator, board, move, undo.captured_piece);
 
         SearchResult child;
         if (legal_moves_searched == 0)
