@@ -9,7 +9,7 @@
 #define NN_INPUT_SIZE 768 // 64 squares * 6 piece types * 2 colours
 #define NN_QA 255
 #define NN_QB 64
-#define NN_SCALE 400
+#define NN_SCALE 4000
 
 typedef struct
 {
